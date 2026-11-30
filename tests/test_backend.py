@@ -138,10 +138,24 @@ def test_gateway_bedrock_sends_key_header_not_aws_signature(monkeypatch):
 
     monkeypatch.setattr(config, "CLOUD_KEY", "k")
     monkeypatch.setattr(config, "CLOUD_KEY_HEADER", "")
-    client = cloud_llm._gateway_bedrock(base_url="https://gw.example/bedrock", timeout=5, max_retries=0)
-    req = httpx2.Request("POST", "https://gw.example/x")
-    asyncio.run(client._prepare_request(req))
-    assert req.headers["x-api-key"] == "k" and "authorization" not in req.headers
+    monkeypatch.setattr(config, "CLOUD_AUTH", "key")
+
+    def sent():
+        client = cloud_llm._gateway_bedrock(base_url="https://gw.example/bedrock", timeout=5, max_retries=0)
+        req = httpx2.Request("POST", "https://gw.example/x")
+        asyncio.run(client._prepare_request(req))
+        return req.headers
+
+    h = sent()
+    assert h["x-api-key"] == "k" and "authorization" not in h
+
+    monkeypatch.setattr(config, "CLOUD_AUTH", "bearer")
+    h = sent()
+    assert h["authorization"] == "Bearer k" and "x-api-key" not in h
+
+    monkeypatch.setattr(config, "CLOUD_KEY_HEADER", "api-key")  # a header of the gateway's own naming wins
+    h = sent()
+    assert h["api-key"] == "k" and "authorization" not in h and "x-api-key" not in h
 
 
 # ---------- draft structure ----------

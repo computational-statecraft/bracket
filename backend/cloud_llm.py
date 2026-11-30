@@ -74,11 +74,16 @@ def _new_client():
 
 def _gateway_bedrock(**kw):
     """The SDK's Bedrock client (request shape, model-in-path URLs, AWS event-stream decoding), authenticated with a
-    gateway key header instead of AWS request signing."""
+    gateway key instead of AWS request signing: in a header of the gateway's own naming, else as
+    ``Authorization: Bearer`` when chosen, else in ``x-api-key`` (the same order as the Anthropic route)."""
     from anthropic import AsyncAnthropicBedrock
 
-    header = config.CLOUD_KEY_HEADER or "x-api-key"
-    key = config.CLOUD_KEY
+    if config.CLOUD_KEY_HEADER:
+        header, key = config.CLOUD_KEY_HEADER, config.CLOUD_KEY
+    elif config.CLOUD_AUTH == "bearer":
+        header, key = "Authorization", f"Bearer {config.CLOUD_KEY}"
+    else:
+        header, key = "x-api-key", config.CLOUD_KEY
 
     class GatewayBedrock(AsyncAnthropicBedrock):
         async def _prepare_request(self, request) -> None:
